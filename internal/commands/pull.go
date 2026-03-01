@@ -35,10 +35,8 @@ Uses --ff-only by default to prevent unexpected merges.`,
 			opts.Concurrency = adjustConcurrencyForNetwork(opts.Concurrency)
 			opts.Timeout = pullTimeout
 
-			results := executor.Execute(ctx, repos, gitPull, opts)
-
-			// Print results
-			for _, result := range results {
+			// Print results as they stream in
+			for result := range executor.Execute(ctx, repos, gitPull, opts) {
 				if result.Output == "" && result.Error == nil {
 					// Skipped (no upstream)
 					continue

@@ -29,64 +29,68 @@ type Result struct {
 // RepoFunc is a function that operates on a repository
 type RepoFunc func(context.Context, discover.Repo) (string, error)
 
-// Execute runs fn on each repo in parallel according to opts
-// Returns results for all repos (or until first error if StopOnError is true)
-func Execute(ctx context.Context, repos []discover.Repo, fn RepoFunc, opts Options) []Result {
+// Execute runs fn on each repo in parallel according to opts.
+// Returns a channel of results that streams as each repo completes.
+func Execute(ctx context.Context, repos []discover.Repo, fn RepoFunc, opts Options) <-chan Result {
 	// Set defaults
 	if opts.Concurrency <= 0 {
 		opts.Concurrency = runtime.NumCPU()
 	}
 
-	// Create channels
-	jobs := make(chan discover.Repo, opts.Concurrency)
-	results := make(chan Result, len(repos))
+	out := make(chan Result, opts.Concurrency)
 
-	// Start worker pool
-	var wg sync.WaitGroup
-	for i := 0; i < opts.Concurrency; i++ {
-		wg.Add(1)
-		go worker(ctx, &wg, jobs, results, fn, opts)
+	if len(repos) == 0 {
+		close(out)
+		return out
 	}
 
-	// Send jobs
 	go func() {
-		for _, repo := range repos {
-			select {
-			case jobs <- repo:
-			case <-ctx.Done():
-				close(jobs)
+		defer close(out)
+
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		jobs := make(chan discover.Repo, opts.Concurrency)
+		internal := make(chan Result, opts.Concurrency)
+
+		var wg sync.WaitGroup
+		for i := 0; i < opts.Concurrency; i++ {
+			wg.Add(1)
+			go worker(ctx, &wg, jobs, internal, fn, opts)
+		}
+
+		// Send jobs
+		go func() {
+			defer close(jobs)
+			for _, repo := range repos {
+				select {
+				case jobs <- repo:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+
+		// Close internal channel when workers finish
+		go func() {
+			wg.Wait()
+			close(internal)
+		}()
+
+		// Forward results to output channel
+		for result := range internal {
+			out <- result
+			if opts.StopOnError && result.Error != nil {
+				cancel()
+				// Drain remaining in-flight results
+				for range internal {
+				}
 				return
 			}
 		}
-		close(jobs)
 	}()
 
-	// Wait for completion
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-
-	// Collect results with context awareness
-	var allResults []Result
-	for {
-		select {
-		case result, ok := <-results:
-			if !ok {
-				// Channel closed, all results collected
-				return allResults
-			}
-			allResults = append(allResults, result)
-
-			// Stop on first error if requested
-			if opts.StopOnError && result.Error != nil {
-				return allResults
-			}
-		case <-ctx.Done():
-			// Context cancelled, return what we have
-			return allResults
-		}
-	}
+	return out
 }
 
 // worker processes jobs from the jobs channel

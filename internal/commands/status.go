@@ -25,10 +25,8 @@ func newStatusCmd() *cobra.Command {
 			ctx := cmd.Context()
 			opts := getExecutorOptions()
 
-			results := executor.Execute(ctx, repos, gitStatus, opts)
-
-			// Print results
-			for _, result := range results {
+			// Print results as they stream in
+			for result := range executor.Execute(ctx, repos, gitStatus, opts) {
 				fmt.Println(result.Repo.Path)
 				if result.Error != nil {
 					fmt.Printf("Error: %v\n", result.Error)

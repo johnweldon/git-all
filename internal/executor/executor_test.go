@@ -11,6 +11,14 @@ import (
 	"github.com/johnweldon/git-all/internal/discover"
 )
 
+func collect(ch <-chan Result) []Result {
+	var results []Result
+	for r := range ch {
+		results = append(results, r)
+	}
+	return results
+}
+
 func TestExecute_SingleRepo(t *testing.T) {
 	repos := []discover.Repo{
 		{Path: "/test/repo1", GitDir: "/test/repo1/.git"},
@@ -21,7 +29,7 @@ func TestExecute_SingleRepo(t *testing.T) {
 	}
 
 	opts := Options{Concurrency: 1}
-	results := Execute(context.Background(), repos, fn, opts)
+	results := collect(Execute(context.Background(), repos, fn, opts))
 
 	if len(results) != 1 {
 		t.Errorf("expected 1 result, got %d", len(results))
@@ -46,7 +54,7 @@ func TestExecute_MultipleRepos(t *testing.T) {
 	}
 
 	opts := Options{Concurrency: 2}
-	results := Execute(context.Background(), repos, fn, opts)
+	results := collect(Execute(context.Background(), repos, fn, opts))
 
 	if len(results) != 3 {
 		t.Errorf("expected 3 results, got %d", len(results))
@@ -82,7 +90,7 @@ func TestExecute_OneFailureDoesntStopOthers(t *testing.T) {
 		Concurrency: 1,
 		StopOnError: false,
 	}
-	results := Execute(context.Background(), repos, fn, opts)
+	results := collect(Execute(context.Background(), repos, fn, opts))
 
 	if len(results) != 3 {
 		t.Errorf("expected 3 results, got %d", len(results))
@@ -127,7 +135,7 @@ func TestExecute_StopOnError(t *testing.T) {
 		Concurrency: 1,
 		StopOnError: true,
 	}
-	results := Execute(context.Background(), repos, fn, opts)
+	results := collect(Execute(context.Background(), repos, fn, opts))
 
 	// Should stop after first error
 	if len(results) == 0 {
@@ -165,7 +173,7 @@ func TestExecute_ContextCancellation(t *testing.T) {
 
 	// Use higher concurrency to test that context cancellation stops workers
 	opts := Options{Concurrency: 2}
-	results := Execute(ctx, repos, fn, opts)
+	results := collect(Execute(ctx, repos, fn, opts))
 
 	// With pre-cancelled context, we should get very few results
 	// (some may have started before cancellation was detected)
@@ -203,7 +211,7 @@ func TestExecute_Timeout(t *testing.T) {
 		Concurrency: 1,
 		Timeout:     10 * time.Millisecond,
 	}
-	results := Execute(context.Background(), repos, fn, opts)
+	results := collect(Execute(context.Background(), repos, fn, opts))
 
 	if len(results) != 1 {
 		t.Errorf("expected 1 result, got %d", len(results))
@@ -223,7 +231,7 @@ func TestExecute_PanicRecovery(t *testing.T) {
 	}
 
 	opts := Options{Concurrency: 1}
-	results := Execute(context.Background(), repos, fn, opts)
+	results := collect(Execute(context.Background(), repos, fn, opts))
 
 	// Should recover from panic and report it
 	if len(results) != 1 {
@@ -248,7 +256,7 @@ func TestExecute_EmptyRepoList(t *testing.T) {
 	}
 
 	opts := Options{Concurrency: 1}
-	results := Execute(context.Background(), repos, fn, opts)
+	results := collect(Execute(context.Background(), repos, fn, opts))
 
 	if len(results) != 0 {
 		t.Errorf("expected 0 results, got %d", len(results))
@@ -266,7 +274,7 @@ func TestExecute_ConcurrencyDefaults(t *testing.T) {
 
 	// Test with zero concurrency (should use default)
 	opts := Options{Concurrency: 0}
-	results := Execute(context.Background(), repos, fn, opts)
+	results := collect(Execute(context.Background(), repos, fn, opts))
 
 	if len(results) != 1 {
 		t.Errorf("expected 1 result, got %d", len(results))
@@ -284,7 +292,7 @@ func TestExecute_NetworkConcurrencyDefaults(t *testing.T) {
 	}
 
 	opts := Options{Concurrency: 0}
-	_ = Execute(context.Background(), repos, fn, opts)
+	_ = collect(Execute(context.Background(), repos, fn, opts))
 }
 
 func TestMin(t *testing.T) {
@@ -338,7 +346,7 @@ func BenchmarkExecute_Serial(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		Execute(context.Background(), repos, fn, opts)
+		collect(Execute(context.Background(), repos, fn, opts))
 	}
 }
 
@@ -357,7 +365,7 @@ func BenchmarkExecute_Parallel(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		Execute(context.Background(), repos, fn, opts)
+		collect(Execute(context.Background(), repos, fn, opts))
 	}
 }
 
@@ -376,6 +384,6 @@ func BenchmarkExecute_ParallelHeavy(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		Execute(context.Background(), repos, fn, opts)
+		collect(Execute(context.Background(), repos, fn, opts))
 	}
 }

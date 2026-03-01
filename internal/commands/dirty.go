@@ -32,10 +32,8 @@ By default, only shows repository paths. Use --show-changes to include status ou
 			ctx := cmd.Context()
 			opts := getExecutorOptions()
 
-			results := executor.Execute(ctx, repos, gitStatusPorcelain, opts)
-
-			// Filter and print only dirty repos
-			for _, result := range results {
+			// Filter and print only dirty repos as they stream in
+			for result := range executor.Execute(ctx, repos, gitStatusPorcelain, opts) {
 				if result.Error != nil {
 					if verbose {
 						fmt.Printf("%s: Error: %v\n", result.Repo.Path, result.Error)

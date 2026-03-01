@@ -32,10 +32,8 @@ func newFetchCmd() *cobra.Command {
 			opts.Concurrency = adjustConcurrencyForNetwork(opts.Concurrency)
 			opts.Timeout = fetchTimeout
 
-			results := executor.Execute(ctx, repos, gitFetchAll, opts)
-
-			// Print results
-			for _, result := range results {
+			// Print results as they stream in
+			for result := range executor.Execute(ctx, repos, gitFetchAll, opts) {
 				fmt.Println(result.Repo.Path)
 				if result.Error != nil {
 					fmt.Printf("Error: %v\n", result.Error)

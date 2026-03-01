@@ -31,10 +31,8 @@ IMPORTANT: This uses 'git grep --all' which requires Git 2.31+.`,
 			ctx := cmd.Context()
 			opts := getExecutorOptions()
 
-			results := executor.Execute(ctx, repos, gitGrep, opts)
-
-			// Print results
-			for _, result := range results {
+			// Print results as they stream in
+			for result := range executor.Execute(ctx, repos, gitGrep, opts) {
 				if result.Output == "" && result.Error == nil {
 					// No matches, skip
 					continue
